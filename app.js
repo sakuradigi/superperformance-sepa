@@ -93,6 +93,12 @@
 
   let liveSeries = null;
   let lastEvaluation = null;
+  let screenerData = null;
+  let screenerState = {
+    market: "ALL",
+    sortKey: "passedCount",
+    sortDir: "desc",
+  };
 
   const $ = (id) => document.getElementById(id);
 
@@ -767,6 +773,11 @@
     }
   }
 
+  function switchToTab(tabId) {
+    const btn = $(tabId);
+    if (btn) btn.click();
+  }
+
   function initTabs() {
     const tabs = document.querySelectorAll(".tab-btn");
     const panels = document.querySelectorAll(".tab-panel");
@@ -885,6 +896,253 @@
       const csv = "\uFEFF" + [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
       downloadFile("sepa-watchlist.csv", csv, "text/csv;charset=utf-8");
     });
+
+    // Screener events
+    document.querySelectorAll("[data-market]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-market]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        screenerState.market = btn.getAttribute("data-market") || "ALL";
+        renderScreenerTable();
+      });
+    });
+
+    ["filterRuleMode", "filterMinRs", "filterTightOnly", "filterSearch"].forEach((id) => {
+      const el = $(id);
+      if (el) {
+        el.addEventListener("input", renderScreenerTable);
+        el.addEventListener("change", renderScreenerTable);
+      }
+    });
+
+    document.querySelectorAll(".screener-table th.sortable").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.getAttribute("data-sort");
+        if (!key) return;
+        if (screenerState.sortKey === key) {
+          screenerState.sortDir = screenerState.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          screenerState.sortKey = key;
+          screenerState.sortDir = key === "pctBelowHigh" || key === "range20Pct" ? "asc" : "desc";
+        }
+        renderScreenerTable();
+      });
+    });
+
+    $("rescanBtn").addEventListener("click", triggerRescan);
+  }
+
+  async function loadScreenerData() {
+    const statusEl = $("screenerStatus");
+    if (window.location.protocol === "file:") {
+      statusEl.className = "quote-status status-warn";
+      statusEl.textContent = "目前為離線 file:// 開啟模式，瀏覽器安全性限制無法直接讀取 data/screener.json；請透過 GitHub Pages 網址或執行 python3 server.py 開啟。";
+      return;
+    }
+
+    try {
+      const resp = await fetch(`data/screener.json?t=${Date.now()}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      screenerData = await resp.json();
+      updateScreenerKpis();
+      renderScreenerTable();
+      statusEl.className = "quote-status";
+      statusEl.textContent = "";
+    } catch (err) {
+      statusEl.className = "quote-status status-err";
+      statusEl.textContent = `無法載入篩選資料（${err.message}）。`;
+    }
+  }
+
+  function updateScreenerKpis() {
+    if (!screenerData) return;
+    const s = screenerData.summary || {};
+    $("kpiUpdatedAt").textContent = screenerData.updatedAt || "--";
+    $("kpiTotalScanned").textContent = `${screenerData.totalScanned || 0} 檔`;
+    $("kpiUsPass").textContent = `${s.usPass8 || 0} 檔（≥7/8：${s.usPass7 || 0}）`;
+    $("kpiTwPass").textContent = `${s.twPass8 || 0} 檔（≥7/8：${s.twPass7 || 0}）`;
+  }
+
+  function loadStockIntoAnalyzer(stock) {
+    liveSeries = null;
+    document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
+    applyFormState({
+      tickerName: `${stock.symbol} (${stock.name})`,
+      currentPrice: stock.price,
+      ma50: stock.ma50,
+      ma150: stock.ma150,
+      ma200: stock.ma200,
+      ma200Prev: stock.ma200_1m_ago,
+      high52w: stock.high52w,
+      low52w: stock.low52w,
+      rsRating: stock.rsRating,
+      breakoutVolRatio: stock.volRatio,
+      vcpCount: stock.isTight ? "3" : "1",
+      vcpProgressive: Boolean(stock.isTight),
+      vcpVolDryUp: Boolean(stock.isTight && stock.volRatio < 0.9),
+      vcpBreakoutVol: stock.volRatio >= 1.4,
+      pivotProximity: stock.pctBelowHigh <= 5 ? "tight" : stock.pctBelowHigh <= 12 ? "near" : "far",
+      currency: stock.market === "TW" ? "TWD" : "USD",
+      entryPrice: stock.price,
+      stopLossPrice: Number((stock.price * 0.93).toFixed(2)),
+      targetPrice: Number((stock.price * 1.25).toFixed(2)),
+    });
+    runEvaluation();
+    switchToTab("tab-analyzer");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function renderScreenerTable() {
+    const tbody = $("screenerBody");
+    if (!screenerData || !Array.isArray(screenerData.stocks)) return;
+
+    const ruleMode = $("filterRuleMode").value;
+    const minRs = parseInt($("filterMinRs").value, 10) || 0;
+    const tightOnly = $("filterTightOnly").checked;
+    const query = $("filterSearch").value.trim().toLowerCase();
+
+    let rows = screenerData.stocks.filter((s) => {
+      if (screenerState.market !== "ALL" && s.market !== screenerState.market) return false;
+      if (ruleMode === "all8" && !s.passAll8) return false;
+      if (ruleMode === "pass7" && !(s.passedCount >= 7 && s.criticalPassed)) return false;
+      if (ruleMode === "pass6" && s.passedCount < 6) return false;
+      if (s.rsRating < minRs) return false;
+      if (tightOnly && !s.isTight) return false;
+      if (query) {
+        const hay = `${s.symbol} ${s.name} ${s.sector}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    const { sortKey, sortDir } = screenerState;
+    rows.sort((a, b) => {
+      const av = Number(a[sortKey]) || 0;
+      const bv = Number(b[sortKey]) || 0;
+      return sortDir === "desc" ? bv - av : av - bv;
+    });
+
+    tbody.textContent = "";
+    if (rows.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 10;
+      td.className = "empty-cell";
+      td.textContent = "目前篩選條件下無符合標的，可試著放寬條件（例如改為「≥ 6/8 項通過」或「顯示全部掃描標的」）。";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    rows.forEach((s) => {
+      const tr = document.createElement("tr");
+
+      // Market
+      const mktTd = document.createElement("td");
+      const mktSpan = document.createElement("span");
+      mktSpan.className = `mkt-badge ${s.market === "US" ? "mkt-us" : "mkt-tw"}`;
+      mktSpan.textContent = s.market === "US" ? "🇺🇸 美股" : "🇹🇼 台股";
+      mktTd.appendChild(mktSpan);
+      tr.appendChild(mktTd);
+
+      // Symbol + Name
+      const nameTd = document.createElement("td");
+      const strong = document.createElement("strong");
+      strong.textContent = s.symbol;
+      nameTd.appendChild(strong);
+      nameTd.appendChild(document.createTextNode(` ${s.name}`));
+      tr.appendChild(nameTd);
+
+      // Sector
+      const secTd = document.createElement("td");
+      secTd.textContent = s.sector;
+      tr.appendChild(secTd);
+
+      // Price
+      const priceTd = document.createElement("td");
+      priceTd.textContent = formatMoney(s.price, s.currency);
+      tr.appendChild(priceTd);
+
+      // Trend Template count
+      const ruleTd = document.createElement("td");
+      const ruleSpan = document.createElement("span");
+      ruleSpan.className = `rule-badge ${
+        s.passAll8 ? "rule-pass" : s.passedCount >= 6 && s.criticalPassed ? "rule-watch" : "rule-fail"
+      }`;
+      ruleSpan.textContent = `${s.passedCount} / 8`;
+      ruleTd.appendChild(ruleSpan);
+      tr.appendChild(ruleTd);
+
+      // RS Rating
+      const rsTd = document.createElement("td");
+      rsTd.textContent = `RS ${s.rsRating}`;
+      if (s.rsRating >= 80) rsTd.style.color = "var(--emerald)";
+      tr.appendChild(rsTd);
+
+      // % below 52W High
+      const highTd = document.createElement("td");
+      highTd.textContent = `-${s.pctBelowHigh.toFixed(1)}%`;
+      tr.appendChild(highTd);
+
+      // 20D range + tight badge
+      const tightTd = document.createElement("td");
+      tightTd.textContent = `${s.range20Pct.toFixed(1)}%`;
+      if (s.isTight) {
+        const tBadge = document.createElement("span");
+        tBadge.className = "tight-badge";
+        tBadge.textContent = "🔥 緊緻";
+        tightTd.appendChild(tBadge);
+      }
+      tr.appendChild(tightTd);
+
+      // Volume ratio
+      const volTd = document.createElement("td");
+      volTd.textContent = `${s.volRatio.toFixed(2)}x`;
+      if (s.volRatio >= 1.4) volTd.style.color = "var(--emerald)";
+      tr.appendChild(volTd);
+
+      // Action
+      const actTd = document.createElement("td");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-sm btn-primary";
+      btn.textContent = "帶入體檢儀";
+      btn.addEventListener("click", () => loadStockIntoAnalyzer(s));
+      actTd.appendChild(btn);
+      tr.appendChild(actTd);
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function triggerRescan() {
+    const statusEl = $("screenerStatus");
+    if (window.location.hostname.endsWith("github.io") || window.location.protocol === "file:") {
+      statusEl.className = "quote-status status-warn";
+      statusEl.textContent = "線上靜態版由 GitHub Actions 每個交易日收盤後自動更新；若要立即即時掃描，請於本機執行 python3 server.py 後點擊此按鈕。";
+      return;
+    }
+
+    const btn = $("rescanBtn");
+    btn.disabled = true;
+    btn.textContent = "掃描中...";
+    statusEl.className = "quote-status";
+    statusEl.textContent = "正在平行抓取美股與台股最新日線數據，約需 10–20 秒...";
+
+    try {
+      const resp = await fetch("/api/scan", { method: "POST" });
+      const payload = await resp.json();
+      if (!resp.ok || payload.error) throw new Error(payload.error || `HTTP ${resp.status}`);
+      await loadScreenerData();
+      statusEl.className = "quote-status status-ok";
+      statusEl.textContent = `已完成重新掃描！共掃描 ${payload.totalScanned} 檔（更新時間：${payload.updatedAt}）。`;
+    } catch (err) {
+      statusEl.className = "quote-status status-err";
+      statusEl.textContent = `重新掃描失敗：${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🔄 重新掃描行情";
+    }
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -897,5 +1155,6 @@
     applyFormState(PRESETS.nvda);
     runEvaluation();
     renderWatchlist();
+    loadScreenerData();
   });
 })();

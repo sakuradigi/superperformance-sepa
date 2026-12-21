@@ -35,6 +35,16 @@
         📊 標的 SEPA 體檢儀
       </button>
       <button
+        id="tab-screener"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-screener"
+        type="button"
+      >
+        🔍 美股 / 台股篩選器
+      </button>
+      <button
         id="tab-guide"
         class="tab-btn"
         role="tab"
@@ -377,7 +387,98 @@
       </section>
     </section>
 
-    <!-- TAB 2: 策略心法與近年環境研析 -->
+    <!-- TAB 2: 美股 / 台股篩選器 -->
+    <section id="panel-screener" class="tab-panel" role="tabpanel" aria-labelledby="tab-screener" hidden>
+      <div class="card">
+        <div class="card-header-inline">
+          <div>
+            <h2>美股 / 台股 SEPA 趨勢樣板即時篩選器</h2>
+            <p class="muted-text">
+              自動追蹤美股、台股共約 90 檔主流流動性領頭羊，依 Mark Minervini 8 項趨勢鐵律、市場內 RS 相對強度與 20 日波動收斂度排行；GitHub Actions 每個交易日收盤後自動更新。
+            </p>
+          </div>
+          <button id="rescanBtn" type="button" class="btn btn-primary">🔄 重新掃描行情</button>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-tile">
+            <span class="kpi-label">資料更新時間</span>
+            <strong id="kpiUpdatedAt" class="kpi-val">--</strong>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">已掃描總檔數</span>
+            <strong id="kpiTotalScanned" class="kpi-val">--</strong>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">🇺🇸 美股符合 8/8（≥7/8）</span>
+            <strong id="kpiUsPass" class="kpi-val ok">--</strong>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">🇹🇼 台股符合 8/8（≥7/8）</span>
+            <strong id="kpiTwPass" class="kpi-val ok">--</strong>
+          </div>
+        </div>
+
+        <div id="screenerStatus" class="quote-status" role="status" aria-live="polite"></div>
+
+        <div class="filter-bar">
+          <div class="segmented" role="group" aria-label="市場篩選">
+            <button type="button" class="btn btn-chip active" data-market="ALL">全部市場</button>
+            <button type="button" class="btn btn-chip" data-market="US">🇺🇸 美股</button>
+            <button type="button" class="btn btn-chip" data-market="TW">🇹🇼 台股</button>
+          </div>
+
+          <div class="filter-controls">
+            <select id="filterRuleMode" aria-label="趨勢條件篩選">
+              <option value="all8">嚴格：8/8 鐵律全數通過</option>
+              <option value="pass7" selected>高度符合：≥ 7/8 且處於第二階段</option>
+              <option value="pass6">多頭觀察：≥ 6/8 項通過</option>
+              <option value="all">顯示全部掃描標的</option>
+            </select>
+
+            <select id="filterMinRs" aria-label="RS 相對強度門檻">
+              <option value="0">RS 不限</option>
+              <option value="70">RS ≥ 70</option>
+              <option value="80">RS ≥ 80</option>
+              <option value="90">RS ≥ 90</option>
+            </select>
+
+            <input id="filterSearch" type="text" placeholder="搜尋代號、名稱或產業..." aria-label="搜尋標的" />
+
+            <label class="check-row tight-check">
+              <input id="filterTightOnly" type="checkbox" />
+              <span>僅顯示波動緊緻（疑似 VCP）</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table screener-table">
+            <thead>
+              <tr>
+                <th>市場</th>
+                <th>代號 / 名稱</th>
+                <th>產業</th>
+                <th class="sortable" data-sort="price">現價 ↕</th>
+                <th class="sortable" data-sort="passedCount">趨勢鐵律 ↕</th>
+                <th class="sortable" data-sort="rsRating">RS 評級 ↕</th>
+                <th class="sortable" data-sort="pctBelowHigh">距 52W 高點 ↕</th>
+                <th class="sortable" data-sort="range20Pct">20日波動幅 ↕</th>
+                <th class="sortable" data-sort="volRatio">量比 ↕</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="screenerBody">
+              <tr>
+                <td colspan="10" class="empty-cell">正在載入最新美股 / 台股掃描數據...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 策略心法與近年環境研析 -->
     <section id="panel-guide" class="tab-panel" role="tabpanel" aria-labelledby="tab-guide" hidden>
       <div class="guide-grid">
         <article class="card guide-card">

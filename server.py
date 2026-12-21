@@ -125,6 +125,32 @@ class SepaHandler(http.server.SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/scan":
+            self.handle_scan()
+            return
+        self.send_json(404, {"error": "Not found"})
+
+    def handle_scan(self) -> None:
+        try:
+            scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
+            if scripts_dir not in os.sys.path:
+                os.sys.path.insert(0, scripts_dir)
+            import scan_stocks  # type: ignore
+
+            result = scan_stocks.run_scan()
+            self.send_json(
+                200,
+                {
+                    "updatedAt": result["updatedAt"],
+                    "totalScanned": result["totalScanned"],
+                    "summary": result["summary"],
+                },
+            )
+        except Exception as exc:
+            self.send_json(500, {"error": str(exc)})
+
     def handle_quote(self, query_string: str) -> None:
         params = urllib.parse.parse_qs(query_string)
         symbol = (params.get("symbol") or [""])[0].strip().upper()
