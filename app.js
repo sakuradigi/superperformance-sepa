@@ -903,6 +903,7 @@
         document.querySelectorAll("[data-market]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         screenerState.market = btn.getAttribute("data-market") || "ALL";
+        renderScreenerInsights();
         renderScreenerTable();
       });
     });
@@ -944,7 +945,9 @@
       const resp = await fetch(`data/screener.json?t=${Date.now()}`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       screenerData = await resp.json();
+      enrichScreenerStocks();
       updateScreenerKpis();
+      renderScreenerInsights();
       renderScreenerTable();
       statusEl.className = "quote-status";
       statusEl.textContent = "";
@@ -952,6 +955,183 @@
       statusEl.className = "quote-status status-err";
       statusEl.textContent = `無法載入篩選資料（${err.message}）。`;
     }
+  }
+
+  function enrichScreenerStocks() {
+    if (!screenerData || !Array.isArray(screenerData.stocks)) return;
+    screenerData.stocks.forEach((s) => {
+      s.dist50MaPct = s.ma50 > 0 ? ((s.price - s.ma50) / s.ma50) * 100 : 0;
+      if (s.passedCount >= 7 && s.criticalPassed) {
+        if (s.dist50MaPct <= 10 && s.pctBelowHigh <= 12 && s.range20Pct <= 16) {
+          s.actionStatus = "actionable";
+        } else {
+          s.actionStatus = "extended";
+        }
+      } else if (s.passedCount >= 5 && s.criticalPassed) {
+        s.actionStatus = "watch";
+      } else {
+        s.actionStatus = "avoid";
+      }
+    });
+  }
+
+  function buildPickCard(s, mode) {
+    const item = document.createElement("div");
+    item.className = "pick-item";
+
+    const head = document.createElement("div");
+    head.className = "pick-head";
+
+    const title = document.createElement("strong");
+    title.textContent = `${s.market === "US" ? "🇺🇸" : "🇹🇼"} ${s.symbol} ${s.name}`;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm btn-primary";
+    btn.textContent = "帶入體檢儀";
+    btn.addEventListener("click", () => loadStockIntoAnalyzer(s));
+
+    head.appendChild(title);
+    head.appendChild(btn);
+
+    const meta = document.createElement("div");
+    meta.className = "pick-meta";
+    meta.textContent = `${s.sector} ｜ RS ${s.rsRating} ｜ 50MA乖離 +${s.dist50MaPct.toFixed(1)}% ｜ 20日振幅 ${s.range20Pct.toFixed(1)}%`;
+
+    const plan = document.createElement("div");
+    plan.className = "pick-plan";
+
+    if (mode === "actionable") {
+      const stopByMa = Number((s.ma50 * 0.98).toFixed(2));
+      const stopByPct = Number((s.price * 0.93).toFixed(2));
+      const stopPrice = stopByMa < s.price && stopByMa > stopByPct ? stopByMa : stopByPct;
+      const stopPct = ((s.price - stopPrice) / s.price) * 100;
+      const pivot = s.pctBelowHigh <= 5 ? Math.max(s.price, s.high52w) : s.price;
+
+      let tactic = "緊盯樞紐點與放量訊號，突破時分批試單。";
+      if (s.volRatio >= 1.4) {
+        tactic = `量能已放大 (${s.volRatio.toFixed(2)}x)，可先以 1/2 目標部位試單，收盤站穩再補齊。`;
+      } else if (s.volRatio < 0.8) {
+        tactic = `目前量縮 (${s.volRatio.toFixed(2)}x)，設突破警報，待放量 ≥1.4x 過樞紐點再切入。`;
+      }
+
+      plan.textContent = `參考買點 ${formatMoney(pivot, s.currency)} ｜ 建議停損 ${formatMoney(stopPrice, s.currency)} (-${stopPct.toFixed(1)}%)。${tactic}`;
+    } else {
+      plan.textContent = `已明顯脫離 50MA 或近 20 日振幅偏寬，若現在追價停損空間往往超過 8%；建議等待回測 50MA / 10–20 日均線且量縮收斂後再評估。`;
+    }
+
+    item.appendChild(head);
+    item.appendChild(meta);
+    item.appendChild(plan);
+    return item;
+  }
+
+  function renderScreenerInsights() {
+    if (!screenerData || !Array.isArray(screenerData.stocks)) return;
+    const market = screenerState.market;
+    const pool = market === "ALL" ? screenerData.stocks : screenerData.stocks.filter((s) => s.market === market);
+    const total = pool.length || 1;
+    const pass8 = pool.filter((s) => s.passAll8).length;
+    const pass7 = pool.filter((s) => s.passedCount >= 7 && s.criticalPassed).length;
+    const passRate = (pass8 / total) * 100;
+
+    const banner = $("breadthSummary");
+    banner.classList.remove("regime-bull", "regime-mixed", "regime-bear");
+
+    let regimeTitle = "";
+    let regimeDesc = "";
+    let exposure = "";
+
+    if (passRate >= 25) {
+      banner.classList.add("regime-bull");
+      regimeTitle = "📈 盤勢廣度：多頭順風期";
+      exposure = "建議衛星曝險：50%–80%";
+      regimeDesc = `目前 ${pool.length} 檔追蹤領頭羊中，有 ${pass8} 檔（${passRate.toFixed(1)}%）全數通過 8/8 鐵律，多頭架構健康，可依漸進曝險逐步放大部位。`;
+    } else if (passRate >= 10) {
+      banner.classList.add("regime-mixed");
+      regimeTitle = "⚖️ 盤勢廣度：分化輪動期（少數強者領漲）";
+      exposure = "建議衛星曝險：25%–50%";
+      regimeDesc = `目前僅 ${pass8} 檔（${passRate.toFixed(1)}%）通過 8/8 鐵律、${pass7} 檔達 ≥7/8。屬於結構性輪動盤，切忌滿倉追高，只挑緊緻買點小部位試單。`;
+    } else {
+      banner.classList.add("regime-bear");
+      regimeTitle = "🛡️ 盤勢廣度：弱勢修正 / 防禦期";
+      exposure = "建議衛星曝險：0%–25%（現金為王）";
+      regimeDesc = `僅 ${pass8} 檔（${passRate.toFixed(1)}%）通過 8/8 鐵律，代表多數領頭羊跌破關鍵均線。此時《超級績效》最高原則是保留衛星現金、等待下一次第二階段成形。`;
+    }
+
+    $("regimeTitle").textContent = regimeTitle;
+    $("exposureBadge").textContent = exposure;
+    $("regimeDesc").textContent = regimeDesc;
+
+    // Hot sectors among >= 7/8
+    const sectorCounts = {};
+    pool
+      .filter((s) => s.passedCount >= 7 && s.criticalPassed)
+      .forEach((s) => {
+        sectorCounts[s.sector] = (sectorCounts[s.sector] || 0) + 1;
+      });
+    const sortedSectors = Object.entries(sectorCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+
+    const sectorsEl = $("hotSectors");
+    sectorsEl.textContent = "";
+    if (sortedSectors.length > 0) {
+      sortedSectors.forEach(([sec, cnt]) => {
+        const pill = document.createElement("span");
+        pill.className = "sector-pill";
+        pill.textContent = `🔥 ${sec} (${cnt})`;
+        sectorsEl.appendChild(pill);
+      });
+    }
+
+    // Bucket 1: Actionable
+    const actionableEl = $("bucketActionable");
+    actionableEl.textContent = "";
+    const actionablePicks = pool.filter((s) => s.actionStatus === "actionable").slice(0, 4);
+    if (actionablePicks.length === 0) {
+      const p = document.createElement("p");
+      p.className = "muted-text";
+      p.textContent = "目前市場無同時滿足「≥7/8 鐵律＋低乖離＋振幅緊緻」的完美標的，建議保持耐心等待回檔收斂。";
+      actionableEl.appendChild(p);
+    } else {
+      actionablePicks.forEach((s) => actionableEl.appendChild(buildPickCard(s, "actionable")));
+    }
+
+    // Bucket 2: Extended
+    const extendedEl = $("bucketExtended");
+    extendedEl.textContent = "";
+    const extendedPicks = pool.filter((s) => s.actionStatus === "extended").slice(0, 4);
+    if (extendedPicks.length === 0) {
+      const p = document.createElement("p");
+      p.className = "muted-text";
+      p.textContent = "目前無過度延伸的領頭羊。";
+      extendedEl.appendChild(p);
+    } else {
+      extendedPicks.forEach((s) => extendedEl.appendChild(buildPickCard(s, "extended")));
+    }
+
+    // Bucket 3: Notes & Defensive Warning
+    const notesEl = $("bucketNotes");
+    notesEl.textContent = "";
+    const defensiveHits = pool.filter(
+      (s) => s.passedCount >= 7 && /電信|防禦|金融|塑化|公用/.test(s.sector)
+    );
+
+    const notes = [];
+    if (defensiveHits.length > 0) {
+      const names = defensiveHits.map((s) => `${s.symbol} ${s.name}`).join("、");
+      notes.push(`防禦/慢牛股提醒：${names} 雖符合技術面趨勢，但通常缺乏 Code 33（EPS 連續加速）爆發力，未必適合衛星帳戶追求高倍數風報比。`);
+    }
+    notes.push("買法紀律（漸進曝險）：突破當日先買目標部位的 1/3～1/2 試單，確認收盤站穩樞紐點且未跌破當日低點再補齊，避免演算法假突破洗盤。");
+    notes.push("硬停損與移動停利：進場同時掛好 -5%～-7% 停損；獲利達 2R 可先減碼 1/3 並將剩餘部位停損移至成本價（保本單）。");
+    notes.push("免責聲明：本系統僅依歷史價格與公開均線量化計算，不構成任何投資買賣建議，請自行確認財報日期與基本面催化劑。");
+
+    notes.forEach((txt) => {
+      const li = document.createElement("li");
+      li.textContent = txt;
+      notesEl.appendChild(li);
+    });
   }
 
   function updateScreenerKpis() {
@@ -1026,7 +1206,7 @@
     if (rows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 10;
+      td.colSpan = 12;
       td.className = "empty-cell";
       td.textContent = "目前篩選條件下無符合標的，可試著放寬條件（例如改為「≥ 6/8 項通過」或「顯示全部掃描標的」）。";
       tr.appendChild(td);
@@ -1079,6 +1259,14 @@
       if (s.rsRating >= 80) rsTd.style.color = "var(--emerald)";
       tr.appendChild(rsTd);
 
+      // 50MA Distance
+      const ma50Td = document.createElement("td");
+      const dist = Number.isFinite(s.dist50MaPct) ? s.dist50MaPct : 0;
+      ma50Td.textContent = `${dist >= 0 ? "+" : ""}${dist.toFixed(1)}%`;
+      if (dist > 15) ma50Td.style.color = "var(--amber)";
+      else if (dist >= 0 && dist <= 8) ma50Td.style.color = "var(--emerald)";
+      tr.appendChild(ma50Td);
+
       // % below 52W High
       const highTd = document.createElement("td");
       highTd.textContent = `-${s.pctBelowHigh.toFixed(1)}%`;
@@ -1100,6 +1288,25 @@
       volTd.textContent = `${s.volRatio.toFixed(2)}x`;
       if (s.volRatio >= 1.4) volTd.style.color = "var(--emerald)";
       tr.appendChild(volTd);
+
+      // Action Status
+      const stTd = document.createElement("td");
+      const stSpan = document.createElement("span");
+      if (s.actionStatus === "actionable") {
+        stSpan.className = "rule-badge rule-pass";
+        stSpan.textContent = "🟢 緊緻可觀察";
+      } else if (s.actionStatus === "extended") {
+        stSpan.className = "rule-badge rule-watch";
+        stSpan.textContent = "🟡 延伸等回檔";
+      } else if (s.actionStatus === "watch") {
+        stSpan.className = "rule-badge rule-watch";
+        stSpan.textContent = "⚪ 觀察築底";
+      } else {
+        stSpan.className = "rule-badge rule-fail";
+        stSpan.textContent = "🔴 避開";
+      }
+      stTd.appendChild(stSpan);
+      tr.appendChild(stTd);
 
       // Action
       const actTd = document.createElement("td");

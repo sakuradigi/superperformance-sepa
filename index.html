@@ -421,6 +421,40 @@
 
         <div id="screenerStatus" class="quote-status" role="status" aria-live="polite"></div>
 
+        <!-- Dynamic SEPA Market Breadth & Actionable Insights -->
+        <div id="screenerInsights" class="insights-section">
+          <div id="breadthSummary" class="breadth-banner">
+            <div>
+              <div class="breadth-title-row">
+                <strong id="regimeTitle">盤勢廣度研析載入中...</strong>
+                <span id="exposureBadge" class="exposure-badge">--</span>
+              </div>
+              <p id="regimeDesc" class="muted-text"></p>
+            </div>
+            <div id="hotSectors" class="sector-pills"></div>
+          </div>
+
+          <div class="insights-grid">
+            <div class="insight-card">
+              <h3>🟢 優先關注：低風險緊緻買點結構</h3>
+              <p class="insight-sub">符合 ≥7/8 鐵律、貼近 50MA（≤10%）且 20 日振幅收斂（≤16%）</p>
+              <div id="bucketActionable" class="pick-list"></div>
+            </div>
+
+            <div class="insight-card">
+              <h3>🟡 強勢主流但已延伸：切勿追高</h3>
+              <p class="insight-sub">趨勢極強但乖離 50MA &gt;10% 或波動過大，等拉回量縮再切入</p>
+              <div id="bucketExtended" class="pick-list"></div>
+            </div>
+
+            <div class="insight-card">
+              <h3>⚠️ 實戰紀律與防禦股提醒</h3>
+              <p class="insight-sub">防禦型標的過濾與衛星帳戶進出場守則（非投資建議）</p>
+              <ul id="bucketNotes" class="notes-list"></ul>
+            </div>
+          </div>
+        </div>
+
         <div class="filter-bar">
           <div class="segmented" role="group" aria-label="市場篩選">
             <button type="button" class="btn btn-chip active" data-market="ALL">全部市場</button>
@@ -462,15 +496,17 @@
                 <th class="sortable" data-sort="price">現價 ↕</th>
                 <th class="sortable" data-sort="passedCount">趨勢鐵律 ↕</th>
                 <th class="sortable" data-sort="rsRating">RS 評級 ↕</th>
+                <th class="sortable" data-sort="dist50MaPct">50MA 乖離 ↕</th>
                 <th class="sortable" data-sort="pctBelowHigh">距 52W 高點 ↕</th>
                 <th class="sortable" data-sort="range20Pct">20日波動幅 ↕</th>
                 <th class="sortable" data-sort="volRatio">量比 ↕</th>
+                <th>策略狀態</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody id="screenerBody">
               <tr>
-                <td colspan="10" class="empty-cell">正在載入最新美股 / 台股掃描數據...</td>
+                <td colspan="12" class="empty-cell">正在載入最新美股 / 台股掃描數據...</td>
               </tr>
             </tbody>
           </table>
