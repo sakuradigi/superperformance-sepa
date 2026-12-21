@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>超級績效 SEPA 標的研析系統</title>
-  <link rel="stylesheet" href="styles.css?v=20261221b" />
+  <title>超級績效 SEPA 多策略戰情室</title>
+  <link rel="stylesheet" href="styles.css?v=20261221c" />
 </head>
 <body>
   <header class="app-header">
@@ -12,8 +12,8 @@
       <div class="brand">
         <div class="brand-badge" aria-hidden="true">SEPA</div>
         <div>
-          <h1>超級績效 SEPA 標的研析系統</h1>
-          <p class="subtitle">Mark Minervini 趨勢樣板、VCP 波動收縮、基本面催化與核心-衛星風控試算</p>
+          <h1>超級績效 SEPA 多策略戰情室</h1>
+          <p class="subtitle">趨勢樣板、VCP / 均線拉回 / EP 跳空、雙動能 ETF 輪動、大盤紅綠燈與衛星交易日誌</p>
         </div>
       </div>
       <div class="header-actions">
@@ -45,6 +45,26 @@
         🔍 美股 / 台股篩選器
       </button>
       <button
+        id="tab-dualmomentum"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-dualmomentum"
+        type="button"
+      >
+        🌐 雙動能 ETF 輪動
+      </button>
+      <button
+        id="tab-journal"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-journal"
+        type="button"
+      >
+        📒 交易日誌與檢討
+      </button>
+      <button
         id="tab-guide"
         class="tab-btn"
         role="tab"
@@ -52,7 +72,7 @@
         aria-controls="panel-guide"
         type="button"
       >
-        📘 策略心法與近年環境研析
+        📘 策略心法與實戰指南
       </button>
     </nav>
   </header>
@@ -345,6 +365,9 @@
               <button id="saveWatchlistBtn" type="button" class="btn btn-primary btn-full">
                 💾 儲存至追蹤清單
               </button>
+              <button id="logToJournalBtn" type="button" class="btn btn-ghost btn-full" style="margin-top: 8px;">
+                📒 帶入交易日誌下單記錄
+              </button>
             </div>
           </div>
         </aside>
@@ -399,6 +422,9 @@
           </div>
           <button id="rescanBtn" type="button" class="btn btn-primary">🔄 重新掃描行情</button>
         </div>
+
+        <!-- Market Timing Traffic Light -->
+        <div id="marketTrafficLight" class="traffic-grid"></div>
 
         <div class="kpi-strip">
           <div class="kpi-tile">
@@ -463,6 +489,13 @@
           </div>
 
           <div class="filter-controls">
+            <select id="filterStrategyMode" aria-label="策略篩選模式">
+              <option value="sepa">🔥 SEPA 趨勢突破 (VCP)</option>
+              <option value="pullback">🧲 強勢股拉回 20/50MA (Pullback)</option>
+              <option value="ep">⚡ 財報/事件跳空樞紐 (EP)</option>
+              <option value="twrev">🇹🇼 台股月營收高成長 (YoY ≥ 20%)</option>
+            </select>
+
             <select id="filterRuleMode" aria-label="趨勢條件篩選">
               <option value="all8">嚴格：8/8 鐵律全數通過</option>
               <option value="pass7" selected>高度符合：≥ 7/8 且處於第二階段</option>
@@ -500,13 +533,14 @@
                 <th class="sortable" data-sort="pctBelowHigh">距 52W 高點 ↕</th>
                 <th class="sortable" data-sort="range20Pct">20日波動幅 ↕</th>
                 <th class="sortable" data-sort="volRatio">量比 ↕</th>
+                <th>月營收 / 訊號</th>
                 <th>策略狀態</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody id="screenerBody">
               <tr>
-                <td colspan="12" class="empty-cell">正在載入最新美股 / 台股掃描數據...</td>
+                <td colspan="13" class="empty-cell">正在載入最新美股 / 台股掃描數據...</td>
               </tr>
             </tbody>
           </table>
@@ -514,7 +548,175 @@
       </div>
     </section>
 
-    <!-- TAB 3: 策略心法與近年環境研析 -->
+    <!-- TAB 3: 雙動能 ETF 輪動 -->
+    <section id="panel-dualmomentum" class="tab-panel" role="tabpanel" aria-labelledby="tab-dualmomentum" hidden>
+      <div class="card">
+        <div class="card-header-inline">
+          <div>
+            <h2>雙動能 ETF 輪動儀表板（Dual Momentum）</h2>
+            <p class="muted-text">
+              結合「相對動能（6/12 個月複合報酬排名）」與「絕對動能（12 個月報酬是否勝過美國短債 BIL）」；每月月底檢視一次，免盯盤且可避開系統性熊市。
+            </p>
+          </div>
+          <span id="dmUpdatedAt" class="score-pill">--</span>
+        </div>
+
+        <div id="dmSignalBanner" class="breadth-banner">
+          <div>
+            <div class="breadth-title-row">
+              <strong id="dmSignalTitle">載入雙動能訊號中...</strong>
+              <span id="dmRecommendBadge" class="exposure-badge">--</span>
+            </div>
+            <p id="dmSignalDesc" class="muted-text"></p>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 14px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>排名</th>
+                <th>代號 / 名稱</th>
+                <th>資產類別</th>
+                <th>現價</th>
+                <th>3 個月報酬</th>
+                <th>6 個月報酬</th>
+                <th>12 個月報酬</th>
+                <th>動能綜合分</th>
+                <th>勝過短債 BIL？</th>
+              </tr>
+            </thead>
+            <tbody id="dmTableBody">
+              <tr><td colspan="9" class="empty-cell">正在載入 ETF 動能數據...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>每月月底 5 分鐘執行守則</h2>
+        <ul class="guide-list" style="margin-top: 10px;">
+          <li><strong>Step 1 絕對動能濾網：</strong>先看排名第 1 的風險資產 ETF（不含 BIL），過去 12 個月報酬是否高於短債現金基準 <code>BIL</code>。若沒有任何風險資產贏過 <code>BIL</code>，代表全球股債齊跌，訊號轉為「防禦避險」。</li>
+          <li><strong>Step 2 相對動能選股：</strong>當處於「風險開啟」時，將衛星或輪動資金配置給排名前 1–2 名的強勢 ETF（每檔 50% 或集中第 1 名）。</li>
+          <li><strong>Step 3 核心－衛星互補：</strong>你的定期定額持續買進核心市值 ETF；雙動能輪動則負責在黃金、美股科技、台股或長債之間自動切換，有效降低整體波動。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- TAB 4: 交易日誌與檢討 -->
+    <section id="panel-journal" class="tab-panel" role="tabpanel" aria-labelledby="tab-journal" hidden>
+      <div class="card">
+        <div class="card-header-inline">
+          <div>
+            <h2>衛星帳戶交易日誌與期望值檢討（Post-Analysis）</h2>
+            <p class="muted-text">記錄實際進出場價格，系統自動計算勝率、平均賺賠比（R-Multiple）、期望值與是否違反停損紀律。</p>
+          </div>
+          <div class="watchlist-actions">
+            <button id="exportJournalCsvBtn" type="button" class="btn btn-ghost">匯出 CSV</button>
+            <button id="exportJournalJsonBtn" type="button" class="btn btn-ghost">匯出 JSON</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-tile">
+            <span class="kpi-label">已平倉交易數 / 勝率</span>
+            <strong id="jKpiWinRate" class="kpi-val">--</strong>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">平均賺賠比 (Avg Win / Loss)</span>
+            <strong id="jKpiPayoff" class="kpi-val">--</strong>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">單筆期望值 (Expectancy)</span>
+            <strong id="jKpiExpectancy" class="kpi-val">--</strong>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">累計 R 值 / 紀律檢核</span>
+            <strong id="jKpiDiscipline" class="kpi-val">--</strong>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" style="margin: 14px 0 18px;">
+          <canvas id="equityChart" width="1100" height="220"></canvas>
+        </div>
+
+        <form id="journalForm" class="journal-form">
+          <div class="form-grid">
+            <div class="field">
+              <label for="jSymbol">標的代號 / 名稱</label>
+              <input id="jSymbol" type="text" required placeholder="例：NVDA" />
+            </div>
+            <div class="field">
+              <label for="jStrategy">進場策略</label>
+              <select id="jStrategy">
+                <option value="SEPA VCP">SEPA VCP 突破</option>
+                <option value="均線拉回">強勢股拉回 20/50MA</option>
+                <option value="EP 跳空">財報跳空樞紐 (EP)</option>
+                <option value="雙動能">雙動能 ETF 輪動</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="jCurrency">幣別</label>
+              <select id="jCurrency">
+                <option value="TWD">TWD</option>
+                <option value="USD">USD</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="jDate">進場日期</label>
+              <input id="jDate" type="date" required />
+            </div>
+            <div class="field">
+              <label for="jEntry">進場價</label>
+              <input id="jEntry" type="number" step="0.01" min="0" required />
+            </div>
+            <div class="field">
+              <label for="jStop">原始停損價</label>
+              <input id="jStop" type="number" step="0.01" min="0" required />
+            </div>
+            <div class="field">
+              <label for="jShares">股數</label>
+              <input id="jShares" type="number" step="1" min="1" required />
+            </div>
+            <div class="field">
+              <label for="jExit">出場價（留空＝持倉中）</label>
+              <input id="jExit" type="number" step="0.01" min="0" placeholder="持倉中可留空" />
+            </div>
+            <div class="field" style="grid-column: span 2;">
+              <label for="jNotes">進出場筆記 / 檢討</label>
+              <input id="jNotes" type="text" placeholder="例：放量突破樞紐點試單 1/2，嚴守 -6% 停損" />
+            </div>
+          </div>
+          <div style="margin-top: 12px;">
+            <button type="submit" class="btn btn-primary">➕ 新增交易紀錄</button>
+          </div>
+        </form>
+
+        <div class="table-wrap" style="margin-top: 18px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>標的</th>
+                <th>策略</th>
+                <th>進場 / 停損</th>
+                <th>出場價</th>
+                <th>股數</th>
+                <th>實現 R 值</th>
+                <th>損益金額</th>
+                <th>筆記</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="journalBody">
+              <tr><td colspan="10" class="empty-cell">尚無交易紀錄，可從上方新增或從體檢儀「帶入交易日誌」。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: 策略心法與實戰指南 -->
     <section id="panel-guide" class="tab-panel" role="tabpanel" aria-labelledby="tab-guide" hidden>
       <div class="guide-grid">
         <article class="card guide-card">
@@ -596,10 +798,27 @@
             </div>
           </div>
         </article>
+        <article class="card guide-card guide-full">
+          <h2>四、三大互補衛星策略實戰指南（與 SEPA VCP 搭配使用）</h2>
+          <div class="dual-grid">
+            <div class="dual-box">
+              <h3>🧲 強勢股拉回 20/50MA（Pullback）</h3>
+              <p>專治近年「假突破掃停損」。只挑選已通過 ≥7/8 趨勢鐵律的領頭羊，不追突破，專門等縮量（量比 ≤1.15x）拉回碰觸 20MA 或 50MA 止跌時切入，停損設在該均線下方 2%–3%。</p>
+            </div>
+            <div class="dual-box">
+              <h3>⚡ 財報/事件跳空樞紐（Episodic Pivot）</h3>
+              <p>捕捉機構重新評價的起漲瞬間：當個股因財報超預期或重大利多，單日跳空大漲 ≥8% 且成交量暴增至 50 日均量 2.2 倍以上時，以跳空當日最低點作為硬停損切入。</p>
+            </div>
+            <div class="dual-box">
+              <h3>🌐 雙動能 ETF 輪動（Dual Momentum）</h3>
+              <p>最省心的系統化波段策略：每月月底比較美股、台股、科技、黃金與長債的 6/12 個月複合動能，只持有最強 1–2 檔；若全都輸給短債 BIL，則全面退守現金避險。</p>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
   </main>
 
-  <script src="app.js?v=20261221b"></script>
+  <script src="app.js?v=20261221c"></script>
 </body>
 </html>

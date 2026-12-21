@@ -1051,4 +1051,65 @@ select {
   }
 }
 
+/* Market Traffic Light */
+.traffic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.traffic-card {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.traffic-card.status-bull { border-top-color: var(--emerald); }
+.traffic-card.status-caution { border-top-color: var(--amber); }
+.traffic-card.status-bear { border-top-color: var(--rose); }
+
+.traffic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.traffic-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.signal-tag {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-right: 4px;
+}
+
+.sig-ep { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
+.sig-pb { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+.sig-rev { background: var(--emerald-bg); color: var(--emerald); }
+
+.journal-form {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+#equityChart {
+  display: block;
+  width: 100%;
+  height: 220px;
+}
+
 

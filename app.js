@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "sepa_watchlist_v1";
+  const JOURNAL_KEY = "sepa_journal_v1";
   const THEME_KEY = "sepa_theme_v1";
 
   const PRESETS = {
@@ -908,13 +909,33 @@
       });
     });
 
-    ["filterRuleMode", "filterMinRs", "filterTightOnly", "filterSearch"].forEach((id) => {
+    ["filterStrategyMode", "filterRuleMode", "filterMinRs", "filterTightOnly", "filterSearch"].forEach((id) => {
       const el = $(id);
       if (el) {
         el.addEventListener("input", renderScreenerTable);
         el.addEventListener("change", renderScreenerTable);
       }
     });
+
+    const logBtn = $("logToJournalBtn");
+    if (logBtn) {
+      logBtn.addEventListener("click", () => {
+        if (!lastEvaluation) return;
+        const { d, risk } = lastEvaluation;
+        $("jSymbol").value = d.tickerName.split(" ")[0];
+        $("jCurrency").value = d.currency;
+        $("jDate").value = new Date().toISOString().slice(0, 10);
+        $("jEntry").value = risk.entry || d.currentPrice || "";
+        $("jStop").value = risk.stop || d.stopLossPrice || "";
+        $("jShares").value = risk.shares > 0 ? risk.shares : 100;
+        $("jExit").value = "";
+        $("jNotes").value = `SEPA評分 ${lastEvaluation.verdict.total}/100`;
+        switchToTab("tab-journal");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    initJournalEvents();
 
     document.querySelectorAll(".screener-table th.sortable").forEach((th) => {
       th.addEventListener("click", () => {
@@ -946,9 +967,11 @@
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       screenerData = await resp.json();
       enrichScreenerStocks();
+      renderTrafficLight();
       updateScreenerKpis();
       renderScreenerInsights();
       renderScreenerTable();
+      renderDualMomentum();
       statusEl.className = "quote-status";
       statusEl.textContent = "";
     } catch (err) {
@@ -1167,8 +1190,36 @@
     $("kpiTwPass").textContent = `${s.twPass8 || 0} 檔（≥7/8：${s.twPass7 || 0}）`;
   }
 
+  function renderTrafficLight() {
+    const container = $("marketTrafficLight");
+    if (!container || !screenerData || !Array.isArray(screenerData.benchmarks)) return;
+    container.textContent = "";
+    screenerData.benchmarks.forEach((b) => {
+      const card = document.createElement("div");
+      card.className = `traffic-card status-${b.status}`;
+
+      const head = document.createElement("div");
+      head.className = "traffic-head";
+      const title = document.createElement("strong");
+      title.textContent = `${b.market === "US" ? "🇺🇸" : "🇹🇼"} ${b.symbol} (${b.name})`;
+      const badge = document.createElement("span");
+      badge.className = `rule-badge ${b.status === "bull" ? "rule-pass" : b.status === "caution" ? "rule-watch" : "rule-fail"}`;
+      badge.textContent = b.statusLabel;
+      head.appendChild(title);
+      head.appendChild(badge);
+
+      const meta = document.createElement("div");
+      meta.className = "traffic-meta";
+      meta.textContent = `現價 ${b.price} ｜ 50MA乖離 ${b.dist50MaPct >= 0 ? "+" : ""}${b.dist50MaPct}% ｜ 25日派發 ${b.distDays25} 天`;
+
+      card.appendChild(head);
+      card.appendChild(meta);
+      container.appendChild(card);
+    });
+  }
+
   function loadStockIntoAnalyzer(stock) {
-    liveSeries = null;
+    liveSeries = stock.series || null;
     document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
     applyFormState({
       tickerName: `${stock.symbol} (${stock.name})`,
@@ -1200,6 +1251,7 @@
     const tbody = $("screenerBody");
     if (!screenerData || !Array.isArray(screenerData.stocks)) return;
 
+    const strategyMode = $("filterStrategyMode") ? $("filterStrategyMode").value : "sepa";
     const ruleMode = $("filterRuleMode").value;
     const minRs = parseInt($("filterMinRs").value, 10) || 0;
     const tightOnly = $("filterTightOnly").checked;
@@ -1207,9 +1259,17 @@
 
     let rows = screenerData.stocks.filter((s) => {
       if (screenerState.market !== "ALL" && s.market !== screenerState.market) return false;
-      if (ruleMode === "all8" && !s.passAll8) return false;
-      if (ruleMode === "pass7" && !(s.passedCount >= 7 && s.criticalPassed)) return false;
-      if (ruleMode === "pass6" && s.passedCount < 6) return false;
+      if (strategyMode === "pullback") {
+        if (!s.isPullback) return false;
+      } else if (strategyMode === "ep") {
+        if (!s.epSignal) return false;
+      } else if (strategyMode === "twrev") {
+        if (s.market !== "TW" || s.revYoY === null || s.revYoY === undefined || s.revYoY < 20) return false;
+      } else {
+        if (ruleMode === "all8" && !s.passAll8) return false;
+        if (ruleMode === "pass7" && !(s.passedCount >= 7 && s.criticalPassed)) return false;
+        if (ruleMode === "pass6" && s.passedCount < 6) return false;
+      }
       if (s.rsRating < minRs) return false;
       if (tightOnly && !s.isTight) return false;
       if (query) {
@@ -1230,9 +1290,9 @@
     if (rows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 12;
+      td.colSpan = 13;
       td.className = "empty-cell";
-      td.textContent = "目前篩選條件下無符合標的，可試著放寬條件（例如改為「≥ 6/8 項通過」或「顯示全部掃描標的」）。";
+      td.textContent = "目前篩選條件下無符合標的，可試著切換策略模式或放寬條件。";
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -1313,6 +1373,29 @@
       if (s.volRatio >= 1.4) volTd.style.color = "var(--emerald)";
       tr.appendChild(volTd);
 
+      // Signals & TW Revenue
+      const sigTd = document.createElement("td");
+      if (s.epSignal) {
+        const ep = document.createElement("span");
+        ep.className = "signal-tag sig-ep";
+        ep.textContent = `⚡EP +${s.epSignal.gainPct}%`;
+        sigTd.appendChild(ep);
+      }
+      if (s.isPullback) {
+        const pb = document.createElement("span");
+        pb.className = "signal-tag sig-pb";
+        pb.textContent = "🧲拉回";
+        sigTd.appendChild(pb);
+      }
+      if (s.revYoY !== null && s.revYoY !== undefined) {
+        const rv = document.createElement("span");
+        rv.className = "signal-tag sig-rev";
+        rv.textContent = `營收 ${s.revYoY >= 0 ? "+" : ""}${s.revYoY}%`;
+        sigTd.appendChild(rv);
+      }
+      if (sigTd.childNodes.length === 0) sigTd.textContent = "--";
+      tr.appendChild(sigTd);
+
       // Action Status
       const stTd = document.createElement("td");
       const stSpan = document.createElement("span");
@@ -1376,6 +1459,250 @@
     }
   }
 
+  function renderDualMomentum() {
+    if (!screenerData || !screenerData.dualMomentum) return;
+    const dm = screenerData.dualMomentum;
+    $("dmUpdatedAt").textContent = screenerData.updatedAt || "--";
+    const banner = $("dmSignalBanner");
+    banner.classList.remove("regime-bull", "regime-bear");
+
+    if (dm.signal === "RISK_ON") {
+      banner.classList.add("regime-bull");
+      $("dmSignalTitle").textContent = "🟢 雙動能訊號：風險開啟（Risk-On）";
+      $("dmRecommendBadge").textContent = `本月建議持有：${(dm.recommended || []).join(" / ")}`;
+      $("dmSignalDesc").textContent = `領先風險資產過去 12 個月報酬超越美國短債 BIL（${dm.cashBenchmarkR12m}%），適合配置動能最強的前 1–2 檔 ETF。`;
+    } else {
+      banner.classList.add("regime-bear");
+      $("dmSignalTitle").textContent = "🛡️ 雙動能訊號：避險防禦（Safe Haven）";
+      $("dmRecommendBadge").textContent = "本月建議持有：BIL / 現金";
+      $("dmSignalDesc").textContent = `目前所有風險資產 12 個月報酬皆落後短債 BIL（${dm.cashBenchmarkR12m}%），觸發絕對動能避險，建議退守現金或短債。`;
+    }
+
+    const tbody = $("dmTableBody");
+    tbody.textContent = "";
+    (dm.etfs || []).forEach((etf, idx) => {
+      const tr = document.createElement("tr");
+      const cells = [
+        etf.isSafeHaven ? "基準" : `#${idx + 1}`,
+        `${etf.symbol} ${etf.name}`,
+        etf.category,
+        `${etf.price}`,
+        `${etf.r3m >= 0 ? "+" : ""}${etf.r3m}%`,
+        `${etf.r6m >= 0 ? "+" : ""}${etf.r6m}%`,
+        `${etf.r12m >= 0 ? "+" : ""}${etf.r12m}%`,
+        `${etf.compositeScore >= 0 ? "+" : ""}${etf.compositeScore}`,
+        etf.isSafeHaven ? "現金基準" : etf.beatsCash ? "✅ 勝過 BIL" : "❌ 落後 BIL",
+      ];
+      cells.forEach((txt, cIdx) => {
+        const td = document.createElement("td");
+        td.textContent = txt;
+        if (cIdx >= 4 && cIdx <= 7) {
+          td.style.color = txt.startsWith("-") ? "var(--rose)" : "var(--emerald)";
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Trade Journal
+  function loadJournal() {
+    try {
+      const raw = localStorage.getItem(JOURNAL_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveJournal(list) {
+    localStorage.setItem(JOURNAL_KEY, JSON.stringify(list));
+  }
+
+  function initJournalEvents() {
+    const form = $("journalForm");
+    if (!form) return;
+    $("jDate").value = new Date().toISOString().slice(0, 10);
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const entry = parseFloat($("jEntry").value);
+      const stop = parseFloat($("jStop").value);
+      const shares = parseInt($("jShares").value, 10);
+      const exitRaw = $("jExit").value.trim();
+      const exit = exitRaw ? parseFloat(exitRaw) : null;
+      if (!entry || !stop || !shares || entry <= stop) return;
+
+      const list = loadJournal();
+      list.unshift({
+        id: Date.now(),
+        symbol: $("jSymbol").value.trim().toUpperCase(),
+        strategy: $("jStrategy").value,
+        currency: $("jCurrency").value,
+        date: $("jDate").value,
+        entry,
+        stop,
+        shares,
+        exit,
+        notes: $("jNotes").value.trim(),
+      });
+      saveJournal(list);
+      form.reset();
+      $("jDate").value = new Date().toISOString().slice(0, 10);
+      renderJournal();
+    });
+
+    $("exportJournalJsonBtn").addEventListener("click", () => {
+      downloadFile("sepa-journal.json", JSON.stringify(loadJournal(), null, 2), "application/json");
+    });
+
+    $("exportJournalCsvBtn").addEventListener("click", () => {
+      const list = loadJournal();
+      const header = ["日期", "標的", "策略", "幣別", "進場價", "停損價", "出場價", "股數", "實現R值", "損益", "筆記"];
+      const rows = list.map((t) => {
+        const r = t.exit ? ((t.exit - t.entry) / (t.entry - t.stop)).toFixed(2) : "";
+        const pnl = t.exit ? ((t.exit - t.entry) * t.shares).toFixed(2) : "";
+        return [t.date, t.symbol, t.strategy, t.currency, t.entry, t.stop, t.exit ?? "", t.shares, r, pnl, `"${(t.notes || "").replace(/"/g, '""')}"`];
+      });
+      const csv = "\uFEFF" + [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+      downloadFile("sepa-journal.csv", csv, "text/csv;charset=utf-8");
+    });
+  }
+
+  function renderJournal() {
+    const list = loadJournal();
+    const tbody = $("journalBody");
+    if (!tbody) return;
+    tbody.textContent = "";
+
+    const closed = list.filter((t) => Number.isFinite(t.exit) && t.exit > 0 && t.entry > t.stop);
+    const rList = closed.map((t) => (t.exit - t.entry) / (t.entry - t.stop));
+    const wins = rList.filter((r) => r > 0);
+    const losses = rList.filter((r) => r <= 0);
+
+    const winRate = closed.length > 0 ? (wins.length / closed.length) * 100 : 0;
+    const avgWin = wins.length > 0 ? wins.reduce((a, b) => a + b, 0) / wins.length : 0;
+    const avgLoss = losses.length > 0 ? Math.abs(losses.reduce((a, b) => a + b, 0) / losses.length) : 0;
+    const expectancy = closed.length > 0 ? rList.reduce((a, b) => a + b, 0) / closed.length : 0;
+    const totalR = rList.reduce((a, b) => a + b, 0);
+    const disciplineBreach = rList.some((r) => r < -1.25);
+
+    $("jKpiWinRate").textContent = closed.length > 0 ? `${closed.length} 筆 / ${winRate.toFixed(1)}%` : "0 筆 / --";
+    $("jKpiPayoff").textContent = avgLoss > 0 ? `${avgWin.toFixed(2)}R / -${avgLoss.toFixed(2)}R` : `${avgWin.toFixed(2)}R / --`;
+    $("jKpiExpectancy").textContent = closed.length > 0 ? `${expectancy >= 0 ? "+" : ""}${expectancy.toFixed(2)}R` : "--";
+    $("jKpiExpectancy").className = `kpi-val ${expectancy >= 0 ? "ok" : ""}`;
+    $("jKpiDiscipline").textContent = closed.length > 0 ? `${totalR >= 0 ? "+" : ""}${totalR.toFixed(2)}R (${disciplineBreach ? "⚠️ 有超額停損" : "✅ 嚴守紀律"})` : "尚無平倉";
+
+    renderEquityChart(rList.slice().reverse());
+
+    if (list.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 10;
+      td.className = "empty-cell";
+      td.textContent = "尚無交易紀錄，可從上方新增或從體檢儀「帶入交易日誌」。";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    list.forEach((t) => {
+      const tr = document.createElement("tr");
+      const isClosed = Number.isFinite(t.exit) && t.exit > 0;
+      const rVal = isClosed && t.entry > t.stop ? (t.exit - t.entry) / (t.entry - t.stop) : null;
+      const pnl = isClosed ? (t.exit - t.entry) * t.shares : null;
+
+      const cells = [
+        t.date,
+        t.symbol,
+        t.strategy,
+        `${t.entry} / ${t.stop}`,
+        isClosed ? `${t.exit}` : "持倉中",
+        `${t.shares}`,
+        rVal !== null ? `${rVal >= 0 ? "+" : ""}${rVal.toFixed(2)}R` : "--",
+        pnl !== null ? formatMoney(pnl, t.currency) : "--",
+        t.notes || "--",
+      ];
+      cells.forEach((txt, idx) => {
+        const td = document.createElement("td");
+        td.textContent = txt;
+        if ((idx === 6 || idx === 7) && rVal !== null) {
+          td.style.color = rVal >= 0 ? "var(--emerald)" : "var(--rose)";
+        }
+        tr.appendChild(td);
+      });
+
+      const actTd = document.createElement("td");
+      if (!isClosed) {
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "btn btn-sm btn-primary";
+        closeBtn.textContent = "平倉";
+        closeBtn.addEventListener("click", () => {
+          const val = window.prompt(`請輸入 ${t.symbol} 的出場價格：`, String(t.entry));
+          const px = parseFloat(val || "");
+          if (Number.isFinite(px) && px > 0) {
+            const updated = loadJournal().map((row) => (row.id === t.id ? { ...row, exit: px } : row));
+            saveJournal(updated);
+            renderJournal();
+          }
+        });
+        actTd.appendChild(closeBtn);
+      }
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm btn-danger";
+      delBtn.style.marginLeft = "6px";
+      delBtn.textContent = "刪除";
+      delBtn.addEventListener("click", () => {
+        saveJournal(loadJournal().filter((row) => row.id !== t.id));
+        renderJournal();
+      });
+      actTd.appendChild(delBtn);
+      tr.appendChild(actTd);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEquityChart(rValues) {
+    const canvas = $("equityChart");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const cum = [0];
+    rValues.forEach((r) => cum.push(cum[cum.length - 1] + r));
+    const minV = Math.min(...cum, -1);
+    const maxV = Math.max(...cum, 2);
+    const range = maxV - minV || 1;
+    const pad = { top: 20, right: 50, bottom: 24, left: 30 };
+    const plotW = w - pad.left - pad.right;
+    const plotH = h - pad.top - pad.bottom;
+
+    const zeroY = pad.top + ((maxV - 0) / range) * plotH;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, zeroY);
+    ctx.lineTo(pad.left + plotW, zeroY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    cum.forEach((v, i) => {
+      const x = pad.left + (i / Math.max(1, cum.length - 1)) * plotW;
+      const y = pad.top + ((maxV - v) / range) * plotH;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
     initTabs();
@@ -1386,6 +1713,7 @@
     applyFormState(PRESETS.nvda);
     runEvaluation();
     renderWatchlist();
+    renderJournal();
     loadScreenerData();
   });
 })();
