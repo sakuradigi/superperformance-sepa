@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>超級績效 SEPA 標的研析系統</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">SEPA</div>
+        <div>
+          <h1>超級績效 SEPA 標的研析系統</h1>
+          <p class="subtitle">Mark Minervini 趨勢樣板、VCP 波動收縮、基本面催化與核心-衛星風控試算</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="themeToggle" class="btn btn-ghost" type="button" aria-label="切換深淺色主題">
+          <span id="themeIcon" aria-hidden="true">☀️</span>
+          <span id="themeLabel">淺色模式</span>
+        </button>
+      </div>
+    </div>
+    <nav class="container nav-tabs" role="tablist" aria-label="功能分頁">
+      <button
+        id="tab-analyzer"
+        class="tab-btn active"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-analyzer"
+        type="button"
+      >
+        📊 標的 SEPA 體檢儀
+      </button>
+      <button
+        id="tab-guide"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-guide"
+        type="button"
+      >
+        📘 策略心法與近年環境研析
+      </button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <!-- TAB 1: 標的 SEPA 體檢儀 -->
+    <section id="panel-analyzer" class="tab-panel active" role="tabpanel" aria-labelledby="tab-analyzer">
+      <!-- Top Control Bar: Presets + Live Quote Fetch -->
+      <div class="toolbar-card card">
+        <div class="toolbar-row">
+          <div class="preset-group">
+            <span class="toolbar-label">快速範例：</span>
+            <button type="button" class="btn btn-chip" data-preset="nvda">NVDA（第二階段 VCP 典範）</button>
+            <button type="button" class="btn btn-chip" data-preset="tsmc">2330.TW（多頭趨勢、等待收縮）</button>
+            <button type="button" class="btn btn-chip" data-preset="trap">反面教材（下降趨勢 / 價值陷阱）</button>
+          </div>
+          <form id="quoteForm" class="quote-form" autocomplete="off">
+            <label for="quoteSymbolInput" class="sr-only">輸入股票代號</label>
+            <input
+              id="quoteSymbolInput"
+              type="text"
+              placeholder="輸入代號如 NVDA, AAPL, 2330.TW"
+              maxlength="20"
+            />
+            <button id="fetchQuoteBtn" type="submit" class="btn btn-primary">自動帶入行情</button>
+          </form>
+        </div>
+        <div id="quoteStatus" class="quote-status" role="status" aria-live="polite">
+          提示：直接開啟 HTML 可離線手動輸入；若透過 <code>python3 server.py</code> 啟動，可即時抓取 Yahoo Finance 日線與均線數據。
+        </div>
+      </div>
+
+      <!-- Trend Chart Card -->
+      <div class="card chart-card">
+        <div class="card-header-inline">
+          <div>
+            <h2>價格趨勢與均線結構圖</h2>
+            <p id="chartSubtitle" class="muted-text">顯示現價與 50 / 150 / 200 日均線、52 週區間相對位置</p>
+          </div>
+          <div class="chart-legend" aria-label="圖表圖例">
+            <span class="legend-item"><i class="dot dot-price"></i>收盤/現價</span>
+            <span class="legend-item"><i class="dot dot-ma50"></i>50MA</span>
+            <span class="legend-item"><i class="dot dot-ma150"></i>150MA</span>
+            <span class="legend-item"><i class="dot dot-ma200"></i>200MA</span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="trendChart" width="1100" height="300"></canvas>
+        </div>
+      </div>
+
+      <!-- Main 2-Column Workspace -->
+      <div class="analyzer-grid">
+        <!-- Left Column: 4 Input Cards -->
+        <div class="inputs-column">
+          <!-- Card 1: Trend Template -->
+          <section class="card">
+            <div class="card-header-inline">
+              <h2>1. 趨勢樣板（Trend Template — 8 項鐵律）</h2>
+              <span id="scoreTagTrend" class="score-pill">0 / 35</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="tickerName">標的代號 / 名稱</label>
+                <input id="tickerName" type="text" placeholder="例：NVDA" />
+              </div>
+              <div class="field">
+                <label for="currentPrice">目前股價</label>
+                <input id="currentPrice" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="ma50">50 日均線 (50MA)</label>
+                <input id="ma50" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="ma150">150 日均線 (150MA)</label>
+                <input id="ma150" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="ma200">200 日均線 (200MA)</label>
+                <input id="ma200" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="ma200Prev">1 個月前 200MA</label>
+                <input id="ma200Prev" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="high52w">52 週最高價</label>
+                <input id="high52w" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="low52w">52 週最低價</label>
+                <input id="low52w" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="rsRating">RS 相對強度評級 (0–99)</label>
+                <input id="rsRating" type="number" step="1" min="0" max="99" />
+              </div>
+            </div>
+
+            <div class="checklist-box">
+              <div class="checklist-title">8 項鐵律即時檢核：</div>
+              <ul id="trendChecklist" class="checklist"></ul>
+            </div>
+          </section>
+
+          <!-- Card 2: VCP -->
+          <section class="card">
+            <div class="card-header-inline">
+              <h2>2. VCP 波動收縮與進場樞紐點</h2>
+              <span id="scoreTagVcp" class="score-pill">0 / 25</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="vcpCount">底部收縮次數 (Contractions)</label>
+                <select id="vcpCount">
+                  <option value="0">0 次（無明顯基底 / 鬆散）</option>
+                  <option value="1">1 次收縮</option>
+                  <option value="2">2 次收縮</option>
+                  <option value="3">3 次收縮（標準 VCP）</option>
+                  <option value="4">4 次以上收縮（極緊緻）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pivotProximity">現價距離樞紐點 (Pivot)</label>
+                <select id="pivotProximity">
+                  <option value="tight">緊貼樞紐點（±2% 內或剛突破 5% 內）</option>
+                  <option value="near">接近樞紐點（距突破點 2%–6% 內）</option>
+                  <option value="extended">已追高延伸（超過買點 &gt; 5%）</option>
+                  <option value="far">仍在底部深處（距前高 &gt; 15%）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="breakoutVolRatio">突破/近期量能比（對比 50 日均量）</label>
+                <input id="breakoutVolRatio" type="number" step="0.1" min="0" placeholder="例：1.6" />
+              </div>
+            </div>
+            <div class="checkbox-stack">
+              <label class="check-row">
+                <input id="vcpProgressive" type="checkbox" />
+                <span>波動幅度確實逐次收斂（例：-22% → -11% → -4%，右半部更緊緻）</span>
+              </label>
+              <label class="check-row">
+                <input id="vcpVolDryUp" type="checkbox" />
+                <span>樞紐點前出現「量縮窒息」（Pocket / Volume Dry-up，賣壓枯竭）</span>
+              </label>
+              <label class="check-row">
+                <input id="vcpBreakoutVol" type="checkbox" />
+                <span>突破當日伴隨顯著放量（≥ 50 日均量 1.4 倍以上）</span>
+              </label>
+            </div>
+          </section>
+
+          <!-- Card 3: Fundamentals & Catalyst -->
+          <section class="card">
+            <div class="card-header-inline">
+              <h2>3. 基本面成長與催化劑（Code 33）</h2>
+              <span id="scoreTagFund" class="score-pill">0 / 20</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="epsYoY">最近一季 EPS 年增率 (%)</label>
+                <input id="epsYoY" type="number" step="1" placeholder="例：45" />
+              </div>
+              <div class="field">
+                <label for="revYoY">最近一季營收年增率 (%)</label>
+                <input id="revYoY" type="number" step="1" placeholder="例：28" />
+              </div>
+            </div>
+            <div class="checkbox-stack">
+              <label class="check-row">
+                <input id="epsAccelerating" type="checkbox" />
+                <span>連續 2–3 季呈現 EPS 成長加速（Code 33 核心動能）</span>
+              </label>
+              <label class="check-row">
+                <input id="marginExpanding" type="checkbox" />
+                <span>毛利率或營業利益率同步擴張（非僅靠一次性業外收益）</span>
+              </label>
+              <label class="check-row">
+                <input id="hasCatalyst" type="checkbox" />
+                <span>具備明確催化劑（新產品、產業龍頭地位、法人機構連續增持）</span>
+              </label>
+            </div>
+          </section>
+
+          <!-- Card 4: Risk Management & Core-Satellite Position Sizing -->
+          <section class="card">
+            <div class="card-header-inline">
+              <h2>4. 風險控管與部位試算（核心-衛星專用）</h2>
+              <span id="scoreTagRisk" class="score-pill">0 / 20</span>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="currency">計價幣別</label>
+                <select id="currency">
+                  <option value="TWD">TWD（新台幣）</option>
+                  <option value="USD">USD（美元）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="satelliteCapital">衛星帳戶總資金</label>
+                <input id="satelliteCapital" type="number" step="1000" min="0" value="300000" />
+              </div>
+              <div class="field">
+                <label for="maxRiskPct">單筆最大風險上限 (%)</label>
+                <input id="maxRiskPct" type="number" step="0.1" min="0.1" max="10" value="1.0" />
+              </div>
+              <div class="field">
+                <label for="entryPrice">預計買進價（樞紐點）</label>
+                <input id="entryPrice" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="stopLossPrice">預設停損價（絕不凹單）</label>
+                <input id="stopLossPrice" type="number" step="0.01" min="0" />
+              </div>
+              <div class="field">
+                <label for="targetPrice">初步目標價（評估風報比）</label>
+                <input id="targetPrice" type="number" step="0.01" min="0" />
+              </div>
+            </div>
+
+            <div id="riskMetricsGrid" class="risk-metrics-grid">
+              <div class="metric-tile">
+                <span class="metric-label">停損幅度</span>
+                <strong id="metricStopPct" class="metric-value">--</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">預估風報比 (R)</span>
+                <strong id="metricRMultiple" class="metric-value">--</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">建議買進股數</span>
+                <strong id="metricShares" class="metric-value">--</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">部位金額 / 占比</span>
+                <strong id="metricPosition" class="metric-value">--</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">最大容許虧損</span>
+                <strong id="metricMaxLoss" class="metric-value">--</strong>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-label">2R / 3R 減碼價位</span>
+                <strong id="metricPartialTargets" class="metric-value">--</strong>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Column: Sticky Diagnosis Verdict Panel -->
+        <aside class="verdict-column">
+          <div class="card verdict-card">
+            <h2>SEPA 綜合研析診斷</h2>
+            <div class="gauge-wrap">
+              <div id="scoreRing" class="score-ring" style="--pct: 0;">
+                <div class="score-ring-inner">
+                  <span id="totalScore" class="total-score">0</span>
+                  <span class="score-unit">/ 100 分</span>
+                </div>
+              </div>
+              <div id="verdictBadge" class="verdict-badge badge-neutral">等待輸入數據</div>
+            </div>
+
+            <div class="dimension-bars">
+              <div class="dim-row">
+                <div class="dim-label"><span>趨勢樣板</span><span id="dimTrendText">0 / 35</span></div>
+                <div class="progress-track"><div id="dimTrendBar" class="progress-fill"></div></div>
+              </div>
+              <div class="dim-row">
+                <div class="dim-label"><span>VCP 型態</span><span id="dimVcpText">0 / 25</span></div>
+                <div class="progress-track"><div id="dimVcpBar" class="progress-fill"></div></div>
+              </div>
+              <div class="dim-row">
+                <div class="dim-label"><span>基本面催化</span><span id="dimFundText">0 / 20</span></div>
+                <div class="progress-track"><div id="dimFundBar" class="progress-fill"></div></div>
+              </div>
+              <div class="dim-row">
+                <div class="dim-label"><span>風控合理性</span><span id="dimRiskText">0 / 20</span></div>
+                <div class="progress-track"><div id="dimRiskBar" class="progress-fill"></div></div>
+              </div>
+            </div>
+
+            <div class="advice-box">
+              <h3>操作建議與風險提示</h3>
+              <ul id="adviceList" class="advice-list"></ul>
+            </div>
+
+            <div class="verdict-actions">
+              <button id="saveWatchlistBtn" type="button" class="btn btn-primary btn-full">
+                💾 儲存至追蹤清單
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Saved Watchlist Table -->
+      <section class="card watchlist-card">
+        <div class="card-header-inline">
+          <div>
+            <h2>已儲存標的追蹤清單</h2>
+            <p class="muted-text">儲存於瀏覽器本機（localStorage），可隨時載入覆檢或匯出備份</p>
+          </div>
+          <div class="watchlist-actions">
+            <button id="exportCsvBtn" type="button" class="btn btn-ghost">匯出 CSV</button>
+            <button id="exportJsonBtn" type="button" class="btn btn-ghost">匯出 JSON</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>標的</th>
+                <th>現價 / 停損</th>
+                <th>趨勢鐵律</th>
+                <th>總分</th>
+                <th>結論</th>
+                <th>建議股數</th>
+                <th>風報比</th>
+                <th>儲存時間</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="watchlistBody">
+              <tr>
+                <td colspan="9" class="empty-cell">尚無追蹤標的，完成上方體檢後可點擊「儲存至追蹤清單」。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB 2: 策略心法與近年環境研析 -->
+    <section id="panel-guide" class="tab-panel" role="tabpanel" aria-labelledby="tab-guide" hidden>
+      <div class="guide-grid">
+        <article class="card guide-card">
+          <h2>一、《超級績效》三部曲核心策略</h2>
+          <p class="guide-lead">
+            Mark Minervini 的方法論稱為 <strong>SEPA（Specific Entry Point Analysis，特定進場點分析）</strong>，結合基本面、技術面與嚴格風控，核心目標是在「風險最小、潛在報酬不對稱」的瞬間介入第二階段主升段。
+          </p>
+          <ul class="guide-list">
+            <li><strong>四階段週期理論：</strong>只做<strong>第二階段（上升趨勢）</strong>，絕對避開第一階段漫長築底與第四階段（下降趨勢），絕不「越跌越買」。</li>
+            <li><strong>趨勢樣板（Trend Template）8 項鐵律：</strong>股價高於 150MA 與 200MA、均線多頭排列（50 &gt; 150 &gt; 200）、200MA 至少上揚 1 個月以上、股價距 52 週低點至少 +30%、距 52 週高點在 25% 內、RS 相對強度 ≥ 70。</li>
+            <li><strong>VCP 波動收縮型態：</strong>基底回檔幅度逐次縮小（如 -25% → -12% → -5%），伴隨成交量極度萎縮，代表浮額清洗完畢；當放量突破樞紐點（Pivot）時進場。</li>
+            <li><strong>Code 33 基本面催化：</strong>尋求 EPS、營收與毛利率連續 3 季同步加速成長的產業領頭羊，技術面與基本面必須共振。</li>
+            <li><strong>鐵血風控與漸進曝險：</strong>停損嚴守 5%–8% 以內，單筆風險控制在總資金 0.5%–1.5%；賺錢時才加碼擴大部位，虧損時縮手減倉。</li>
+          </ul>
+          <!-- Inline SVG VCP Diagram -->
+          <div class="svg-diagram" aria-label="VCP 波動收縮示意圖">
+            <svg viewBox="0 0 640 200" width="100%" height="180" role="img" aria-label="VCP 波動收縮與突破樞紐點示意圖">
+              <line x1="30" y1="55" x2="590" y2="55" stroke="currentColor" stroke-dasharray="6 4" opacity="0.45" />
+              <text x="450" y="46" fill="currentColor" font-size="12" opacity="0.8">樞紐點 Pivot（阻力線）</text>
+              <path
+                d="M 40 165 L 110 58 L 175 145 L 250 57 L 295 102 L 355 56 L 385 74 L 425 55 L 495 22 L 560 15"
+                fill="none"
+                stroke="#38bdf8"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="425" cy="55" r="6" fill="#10b981" />
+              <text x="128" y="162" fill="#f43f5e" font-size="12">T1 (-25%)</text>
+              <text x="258" y="120" fill="#f59e0b" font-size="12">T2 (-12%)</text>
+              <text x="355" y="92" fill="#10b981" font-size="12">T3 (-4%)</text>
+              <text x="435" y="75" fill="#10b981" font-size="12" font-weight="bold">放量突破買點</text>
+            </svg>
+          </div>
+        </article>
+
+        <article class="card guide-card">
+          <h2>二、近年（2020–2026）投資調性適配度研析</h2>
+          <div class="pros-cons">
+            <div class="box-pro">
+              <h3>✅ 依然極具優勢的地方</h3>
+              <ul>
+                <li><strong>贏家通吃與動能集中：</strong>近年 AI 算力、半導體、大型科技股呈現強者恆強，趨勢樣板與 RS 相對強度能精準鎖定主流領頭羊，避免把資金卡在滯漲股。</li>
+                <li><strong>硬停損保護本金：</strong>面對高估值與快速輪動（如 2022 升息熊市或單季財報暴雷），5%–8% 的停損紀律能確保絕不腰斬。</li>
+              </ul>
+            </div>
+            <div class="box-con">
+              <h3>⚠️ 近年環境的挑戰與必要微調</h3>
+              <ul>
+                <li><strong>量化演算法掃停損（假突破變多）：</strong>突破樞紐點瞬間常出現當日沖高回落。建議採取「分批試單（Pilot Buy）」或等收盤確認站穩，而非一次性全押。</li>
+                <li><strong>總經與財報跳空風險：</strong>CPI、FOMC 或財報盤後跳空可能直接跌破停損價，造成滑價。臨近財報前若無足夠獲利緩衝（Profit Cushion），應減碼或避開。</li>
+                <li><strong>高利率震盪期磨損：</strong>無明顯多頭趨勢時，頻繁突破停損會造成連續小虧。必須配合「漸進曝險」：勝率低時把部位縮小到 25% 以下甚至全現金等待。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="card guide-card guide-full">
+          <h2>三、「定期定額 (Core) + 超級績效 (Satellite)」雙軌配置實戰建議</h2>
+          <p class="guide-lead">
+            你已經有定期定額作為核心資產（Core），再拿小部分資金（建議總投資資產的 <strong>10%–20%</strong>）做《超級績效》衛星策略（Satellite），這是散戶兼顧心理穩定度與超額報酬的極佳架構。
+          </p>
+          <div class="dual-grid">
+            <div class="dual-box">
+              <h3>1. 帳戶與心態物理隔離</h3>
+              <p>核心定期定額看的是「10 年複利與微笑曲線」，越跌越買；衛星超級績效看的是「趨勢動能與資金效率」，越跌越要砍。兩者邏輯完全相反，務必使用<strong>不同券商帳戶或獨立記帳表</strong>，避免混為一談。</p>
+            </div>
+            <div class="dual-box">
+              <h3>2. 絕不把「停損失敗的單」轉成存股</h3>
+              <p>這是核心-衛星策略最致命的破功點。衛星部位買進的成長股若跌破停損點，就必須無條件出場，<strong>不能自我安慰「反正我有在做長期投資，放著變存股就好」</strong>。</p>
+            </div>
+            <div class="dual-box">
+              <h3>3. 用「衛星資金」計算單筆風險</h3>
+              <p>假設衛星帳戶為 30 萬台幣，單筆最大風險設 1%（即 3,000 元）。若停損設在 -6%，則該筆買進上限為 5 萬元。這樣即使連續看錯 5 次，衛星帳戶僅回撤 5%，對你的核心定期定額毫無威脅。</p>
+            </div>
+            <div class="dual-box">
+              <h3>4. 獲利後的資金流向</h3>
+              <p>當衛星帳戶在多頭年翻倍或大賺時，建議定期將部分已實現獲利（例如超過原始衛星本金的 30%–50%）抽離轉入核心定期定額 ETF，鎖定戰果並放大長期複利底盤。</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
