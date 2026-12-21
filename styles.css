@@ -955,6 +955,43 @@ select {
   gap: 8px;
 }
 
+.insights-grid .insight-card:nth-child(1) {
+  border-top: 3px solid var(--emerald);
+}
+
+.insights-grid .insight-card:nth-child(2) {
+  border-top: 3px solid var(--amber);
+}
+
+.plan-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0;
+}
+
+.plan-pill {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.plan-buy {
+  background: var(--emerald-bg);
+  color: var(--emerald);
+}
+
+.plan-stop {
+  background: var(--rose-bg);
+  color: var(--rose);
+}
+
+.plan-wait {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
 .insight-card h3 {
   margin: 0;
   font-size: 0.94rem;

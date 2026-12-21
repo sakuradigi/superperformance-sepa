@@ -998,6 +998,9 @@
     meta.className = "pick-meta";
     meta.textContent = `${s.sector} ｜ RS ${s.rsRating} ｜ 50MA乖離 +${s.dist50MaPct.toFixed(1)}% ｜ 20日振幅 ${s.range20Pct.toFixed(1)}%`;
 
+    const pills = document.createElement("div");
+    pills.className = "plan-pills";
+
     const plan = document.createElement("div");
     plan.className = "pick-plan";
 
@@ -1008,20 +1011,41 @@
       const stopPct = ((s.price - stopPrice) / s.price) * 100;
       const pivot = s.pctBelowHigh <= 5 ? Math.max(s.price, s.high52w) : s.price;
 
+      const statusBadge = document.createElement("span");
+      statusBadge.className = "plan-pill plan-buy";
+      statusBadge.textContent = "✅ 接近買點結構";
+
+      const buyPill = document.createElement("span");
+      buyPill.className = "plan-pill plan-buy";
+      buyPill.textContent = `參考買點 ${formatMoney(pivot, s.currency)}`;
+
+      const stopPill = document.createElement("span");
+      stopPill.className = "plan-pill plan-stop";
+      stopPill.textContent = `停損 ${formatMoney(stopPrice, s.currency)} (-${stopPct.toFixed(1)}%)`;
+
+      pills.appendChild(statusBadge);
+      pills.appendChild(buyPill);
+      pills.appendChild(stopPill);
+
       let tactic = "緊盯樞紐點與放量訊號，突破時分批試單。";
       if (s.volRatio >= 1.4) {
         tactic = `量能已放大 (${s.volRatio.toFixed(2)}x)，可先以 1/2 目標部位試單，收盤站穩再補齊。`;
       } else if (s.volRatio < 0.8) {
         tactic = `目前量縮 (${s.volRatio.toFixed(2)}x)，設突破警報，待放量 ≥1.4x 過樞紐點再切入。`;
       }
-
-      plan.textContent = `參考買點 ${formatMoney(pivot, s.currency)} ｜ 建議停損 ${formatMoney(stopPrice, s.currency)} (-${stopPct.toFixed(1)}%)。${tactic}`;
+      plan.textContent = tactic;
     } else {
+      const waitBadge = document.createElement("span");
+      waitBadge.className = "plan-pill plan-wait";
+      waitBadge.textContent = "⏳ 已延伸・等回檔";
+      pills.appendChild(waitBadge);
+
       plan.textContent = `已明顯脫離 50MA 或近 20 日振幅偏寬，若現在追價停損空間往往超過 8%；建議等待回測 50MA / 10–20 日均線且量縮收斂後再評估。`;
     }
 
     item.appendChild(head);
     item.appendChild(meta);
+    item.appendChild(pills);
     item.appendChild(plan);
     return item;
   }
