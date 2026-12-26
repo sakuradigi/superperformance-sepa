@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25 10:43 (UTC+8)",
+  "updatedAt": "2026-12-26 10:31 (UTC+8)",
   "totalScanned": 120,
   "benchmarks": [
     {
@@ -45,11 +45,11 @@
       "symbol": "0050.TW",
       "name": "元大台灣50",
       "market": "TW",
-      "price": 87.05,
-      "ma50": 97.56,
-      "ma200": 98.05,
+      "price": 89.25,
+      "ma50": 97.09,
+      "ma200": 98.11,
       "ma200Rising": true,
-      "dist50MaPct": -10.8,
+      "dist50MaPct": -8.1,
       "distDays25": 8,
       "status": "bear",
       "statusLabel": "🔴 空頭防禦"
@@ -68,11 +68,11 @@
         "name": "元大台灣50",
         "category": "台股權值",
         "isSafeHaven": false,
-        "price": 87.05,
-        "r3m": -20.8,
-        "r6m": -21.7,
-        "r12m": 36.7,
-        "compositeScore": 7.5,
+        "price": 89.25,
+        "r3m": -19.8,
+        "r6m": -18.9,
+        "r12m": 40.3,
+        "compositeScore": 10.7,
         "beatsCash": true
       },
       {
